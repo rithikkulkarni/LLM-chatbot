@@ -12,7 +12,22 @@ export async function POST(req: Request) {
     })
 
     if (!res.ok) {
-      return NextResponse.json({ error: `Ollama error ${res.status}` }, { status: 502 })
+      let details = ''
+      try {
+        const errorPayload = await res.json()
+        details =
+          typeof errorPayload?.error === 'string'
+            ? errorPayload.error
+            : JSON.stringify(errorPayload)
+      } catch {
+        // ignore parse failures and fall back to status text
+      }
+
+      const statusText = details || res.statusText || 'Unknown Ollama error'
+      return NextResponse.json(
+        { error: `Ollama error ${res.status}: ${statusText}` },
+        { status: 502 }
+      )
     }
 
     return new Response(res.body, {

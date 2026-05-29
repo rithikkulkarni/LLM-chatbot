@@ -27,20 +27,22 @@ function CopyButton({ text }: { text: string }) {
 
 export default function MessageBubble({ message }: { message: Message }) {
   const isUser = message.role === 'user'
+  const assistantModelLabel = message.model?.trim() || 'unknown model'
 
   return (
     <div className={`flex gap-3 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}>
-      <div
-        className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 ${
-          isUser ? 'bg-white/15' : 'bg-white/8'
-        }`}
-      >
-        {isUser ? (
+      {isUser ? (
+        <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5 bg-white/15">
           <User size={14} className="text-white/70" />
-        ) : (
-          <Bot size={14} className="text-white/60" />
-        )}
-      </div>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 flex-shrink-0 mt-0.5">
+          <span className="max-w-[140px] truncate text-[11px] text-white/42">{assistantModelLabel}</span>
+          <div className="w-7 h-7 rounded-full flex items-center justify-center bg-white/8">
+            <Bot size={14} className="text-white/60" />
+          </div>
+        </div>
+      )}
 
       <div className={`flex-1 min-w-0 flex flex-col ${isUser ? 'items-end' : 'items-start'}`}>
         {isUser ? (
@@ -51,9 +53,9 @@ export default function MessageBubble({ message }: { message: Message }) {
           <div className="md-content w-full">
             {message.content === '' ? (
               <span className="inline-flex gap-1 text-white/40">
-                <span className="animate-bounce" style={{ animationDelay: '0ms' }}>●</span>
-                <span className="animate-bounce" style={{ animationDelay: '150ms' }}>●</span>
-                <span className="animate-bounce" style={{ animationDelay: '300ms' }}>●</span>
+                <span className="animate-bounce" style={{ animationDelay: '0ms' }}>.</span>
+                <span className="animate-bounce" style={{ animationDelay: '150ms' }}>.</span>
+                <span className="animate-bounce" style={{ animationDelay: '300ms' }}>.</span>
               </span>
             ) : (
               <ReactMarkdown

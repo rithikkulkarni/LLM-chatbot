@@ -6,17 +6,26 @@ import { Send, Square, Terminal } from 'lucide-react'
 import ModelSelector from '@/components/ui/ModelSelector'
 
 export default function MessageInput() {
-  const { sendMessage, stopGeneration, isGenerating, setTerminalOpen, isTerminalOpen, selectedModel } =
-    useChatStore()
+  const {
+    sendMessage,
+    stopGeneration,
+    isGenerating,
+    setTerminalOpen,
+    isTerminalOpen,
+    selectedModel,
+    availableModels,
+  } = useChatStore()
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const hasSelectedInstalledModel =
+    selectedModel.length > 0 && availableModels.includes(selectedModel)
 
   const handleSubmit = useCallback(async () => {
     const text = textareaRef.current?.value.trim()
-    if (!text || isGenerating || !selectedModel) return
+    if (!text || isGenerating || !hasSelectedInstalledModel) return
     textareaRef.current!.value = ''
     textareaRef.current!.style.height = 'auto'
     await sendMessage(text)
-  }, [sendMessage, isGenerating, selectedModel])
+  }, [sendMessage, isGenerating, hasSelectedInstalledModel])
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -43,8 +52,12 @@ export default function MessageInput() {
             ref={textareaRef}
             onInput={handleInput}
             onKeyDown={handleKeyDown}
-            placeholder={selectedModel ? `Message ${selectedModel.split(':')[0]}…` : 'Select a model in Settings to start chatting'}
-            disabled={isGenerating || !selectedModel}
+            placeholder={
+              hasSelectedInstalledModel
+                ? `Message ${selectedModel.split(':')[0]}...`
+                : 'No installed model available. Pull one in terminal (for example: ollama pull granite4.1:3b).'
+            }
+            disabled={isGenerating || !hasSelectedInstalledModel}
             rows={1}
             className="bg-transparent resize-none text-sm text-white/88 placeholder-white/25 outline-none w-full min-h-[24px] max-h-[200px] leading-6 disabled:opacity-40"
           />
@@ -65,7 +78,7 @@ export default function MessageInput() {
             </div>
             <button
               onClick={isGenerating ? stopGeneration : handleSubmit}
-              disabled={!isGenerating && !selectedModel}
+              disabled={!isGenerating && !hasSelectedInstalledModel}
               className={`p-1.5 rounded-xl transition-colors disabled:opacity-30 ${
                 isGenerating
                   ? 'bg-white/15 hover:bg-white/22 text-white'
@@ -77,7 +90,7 @@ export default function MessageInput() {
           </div>
         </div>
         <p className="text-center text-[11px] text-white/18 mt-2 select-none">
-          Messages are stored locally · Powered by Ollama
+          Messages are stored locally | Powered by Ollama
         </p>
       </div>
     </div>

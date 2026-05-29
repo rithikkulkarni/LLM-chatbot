@@ -37,6 +37,24 @@ function createDb(): Database.Database {
     CREATE INDEX IF NOT EXISTS idx_conversations_updated ON conversations(updated_at DESC);
   `)
 
+  const messageColumns = db
+    .prepare('PRAGMA table_info(messages)')
+    .all() as Array<{ name: string }>
+
+  if (!messageColumns.some((column) => column.name === 'model')) {
+    db.exec('ALTER TABLE messages ADD COLUMN model TEXT')
+  }
+
+  db.exec(`
+    UPDATE messages
+    SET model = (
+      SELECT conversations.model
+      FROM conversations
+      WHERE conversations.id = messages.conversation_id
+    )
+    WHERE role = 'assistant' AND (model IS NULL OR model = '')
+  `)
+
   return db
 }
 

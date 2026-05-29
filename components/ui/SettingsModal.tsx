@@ -2,7 +2,7 @@
 
 import { useChatStore } from '@/lib/store'
 import { X } from 'lucide-react'
-import { useState, useEffect } from 'react'
+import { useRef } from 'react'
 
 interface Props {
   open: boolean
@@ -11,16 +11,13 @@ interface Props {
 
 export default function SettingsModal({ open, onClose }: Props) {
   const { ollamaUrl, setOllamaUrl } = useChatStore()
-  const [urlInput, setUrlInput] = useState(ollamaUrl)
-
-  useEffect(() => {
-    if (open) setUrlInput(ollamaUrl)
-  }, [open, ollamaUrl])
+  const inputRef = useRef<HTMLInputElement | null>(null)
 
   if (!open) return null
 
   const handleSave = () => {
-    setOllamaUrl(urlInput.trim() || 'http://localhost:11434')
+    const value = inputRef.current?.value?.trim() || 'http://localhost:11434'
+    setOllamaUrl(value)
     onClose()
   }
 
@@ -42,9 +39,9 @@ export default function SettingsModal({ open, onClose }: Props) {
           <div>
             <label className="block text-sm font-medium text-white/70 mb-2">Ollama URL</label>
             <input
+              ref={inputRef}
               type="text"
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
+              defaultValue={ollamaUrl}
               onKeyDown={(e) => e.key === 'Enter' && handleSave()}
               placeholder="http://localhost:11434"
               className="w-full bg-[#1a1a1a] border border-white/10 rounded-xl px-3 py-2.5 text-sm text-white/90 placeholder-white/30 outline-none focus:border-white/30 transition-colors"

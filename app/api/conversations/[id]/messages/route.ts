@@ -21,7 +21,7 @@ export async function POST(
   const msg = (await req.json()) as Message
 
   db.prepare(
-    'INSERT OR REPLACE INTO messages (id, conversation_id, role, content, created_at) VALUES (@id, @conversation_id, @role, @content, @created_at)'
+    'INSERT OR REPLACE INTO messages (id, conversation_id, role, content, created_at, model) VALUES (@id, @conversation_id, @role, @content, @created_at, @model)'
   ).run(msg)
 
   db.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(Date.now(), id)

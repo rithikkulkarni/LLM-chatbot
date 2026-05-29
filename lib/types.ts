@@ -4,6 +4,7 @@ export interface Message {
   role: 'user' | 'assistant' | 'system'
   content: string
   created_at: number
+  model?: string | null
 }
 
 export interface Conversation {

@@ -4,6 +4,8 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { Conversation, Message } from './types'
 
+const DEFAULT_MODEL = 'granite4.1:3b'
+
 interface ChatState {
   // Persisted settings
   ollamaUrl: string
@@ -42,7 +44,7 @@ export const useChatStore = create<ChatState>()(
     (set, get) => ({
       // Defaults
       ollamaUrl: 'http://localhost:11434',
-      selectedModel: '',
+      selectedModel: DEFAULT_MODEL,
       isTerminalOpen: false,
       terminalHeight: 300,
       conversations: [],
@@ -60,9 +62,16 @@ export const useChatStore = create<ChatState>()(
 
       setAvailableModels: (models) => {
         const { selectedModel } = get()
+        const resolvedModel =
+          selectedModel && (models.length === 0 || models.includes(selectedModel))
+            ? selectedModel
+            : models.includes(DEFAULT_MODEL)
+              ? DEFAULT_MODEL
+              : models[0] || DEFAULT_MODEL
+
         set({
           availableModels: models,
-          selectedModel: !selectedModel && models.length > 0 ? models[0] : selectedModel,
+          selectedModel: resolvedModel,
         })
       },
 
@@ -105,10 +114,10 @@ export const useChatStore = create<ChatState>()(
 
       sendMessage: async (content) => {
         const state = get()
-        const { ollamaUrl, selectedModel } = state
+        const { ollamaUrl, selectedModel, availableModels } = state
         let conversationId = state.activeConversationId
 
-        if (!selectedModel) return
+        if (!selectedModel || !availableModels.includes(selectedModel)) return
 
         // Create conversation on first message
         if (!conversationId) {
@@ -160,6 +169,7 @@ export const useChatStore = create<ChatState>()(
           role: 'assistant',
           content: '',
           created_at: Date.now(),
+          model: selectedModel,
         }
 
         set((s) => ({
@@ -186,11 +196,23 @@ export const useChatStore = create<ChatState>()(
             signal: controller.signal,
           })
 
-          if (!res.ok) throw new Error(`HTTP ${res.status}`)
+          if (!res.ok) {
+            let errorMessage = `HTTP ${res.status}`
+            try {
+              const errorPayload = await res.json()
+              if (typeof errorPayload?.error === 'string') {
+                errorMessage = errorPayload.error
+              }
+            } catch {
+              // ignore json parse failures for error payload
+            }
+            throw new Error(errorMessage)
+          }
 
           const reader = res.body!.getReader()
           const decoder = new TextDecoder()
           let fullContent = ''
+          let responseModel = selectedModel
           let buf = ''
 
           while (true) {
@@ -205,12 +227,15 @@ export const useChatStore = create<ChatState>()(
               if (!line.trim()) continue
               try {
                 const data = JSON.parse(line)
+                if (typeof data.model === 'string' && data.model.trim()) {
+                  responseModel = data.model
+                }
                 if (data.message?.content) {
                   fullContent += data.message.content
                   set((s) => {
                     const msgs = [...(s.messages[conversationId!] || [])]
                     const idx = msgs.findIndex((m) => m.id === assistantId)
-                    if (idx >= 0) msgs[idx] = { ...msgs[idx], content: fullContent }
+                    if (idx >= 0) msgs[idx] = { ...msgs[idx], content: fullContent, model: responseModel }
                     return { messages: { ...s.messages, [conversationId!]: msgs } }
                   })
                 }
@@ -220,7 +245,7 @@ export const useChatStore = create<ChatState>()(
             }
           }
 
-          const finalMsg: Message = { ...placeholder, content: fullContent }
+          const finalMsg: Message = { ...placeholder, content: fullContent, model: responseModel }
           await fetch(`/api/conversations/${conversationId}/messages`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -235,13 +260,27 @@ export const useChatStore = create<ChatState>()(
         } catch (err) {
           if (err instanceof Error && err.name !== 'AbortError') {
             console.error('Chat error:', err)
+            const fallbackError = 'Unable to reach Ollama. Check the Ollama URL and selected model.'
+            const errorText = err.message || fallbackError
             set((s) => ({
-              messages: {
-                ...s.messages,
-                [conversationId!]: (s.messages[conversationId!] || []).filter(
-                  (m) => m.id !== assistantId
-                ),
-              },
+              messages: (() => {
+                const msgs = [...(s.messages[conversationId!] || [])]
+                const idx = msgs.findIndex((m) => m.id === assistantId)
+                const content = `Error: ${errorText}`
+                if (idx >= 0) {
+                  msgs[idx] = { ...msgs[idx], content }
+                } else {
+                  msgs.push({
+                    id: assistantId,
+                    conversation_id: conversationId!,
+                    role: 'assistant',
+                    content,
+                    created_at: Date.now(),
+                    model: selectedModel,
+                  })
+                }
+                return { ...s.messages, [conversationId!]: msgs }
+              })(),
             }))
           }
         } finally {
@@ -256,6 +295,17 @@ export const useChatStore = create<ChatState>()(
     }),
     {
       name: 'chatbot-settings',
+      merge: (persistedState, currentState) => {
+        const merged = {
+          ...currentState,
+          ...(persistedState as Partial<ChatState>),
+        }
+
+        return {
+          ...merged,
+          selectedModel: merged.selectedModel || DEFAULT_MODEL,
+        }
+      },
       partialize: (state) => ({
         ollamaUrl: state.ollamaUrl,
         selectedModel: state.selectedModel,
